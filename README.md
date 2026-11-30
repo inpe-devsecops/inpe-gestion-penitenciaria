@@ -2,7 +2,16 @@
 
 Proyecto del curso **1ACB0002 – Arquitectura de Aplicaciones** (UPC, 2026-20).
 
-En enero de 2026 las cárceles del Perú tenían **103,717 internos para 41,764 plazas**: 61,953 personas sin cupo y un índice de hacinamiento de **148 %** (INPE, Informe Estadístico, Anexo 06). La capacidad no creció respecto de enero de 2025, mientras la población aumentó un 4 %. inpe-devsecops ayuda a redistribuir con criterio: calcula el hacinamiento de los 69 establecimientos en tiempo real, recomienda destinos de traslado con un motor explicable, gestiona el flujo de traslado con segregación de funciones, genera alertas por umbral y proyecta cuándo cada establecimiento alcanzará el nivel crítico. La seguridad es transversal en todo el ciclo de vida (Secure SDLC / DevSecOps).
+## Entornos
+
+| Entorno | Interfaz | API |
+|---|---|---|
+| **Producción** | https://inpe-frontend-prod.onrender.com | https://inpe-gestion-prod.onrender.com/health |
+| **Desarrollo** | https://inpe-frontend-dev.onrender.com | https://inpe-gestion-penitenciaria.onrender.com/health |
+
+Cada entorno tiene su propia base en MongoDB Atlas y sus propias credenciales; las contraseñas no están en el repositorio. `/health` informa el commit desplegado. Los servicios usan el plan gratuito de Render: tras 15 minutos sin uso se suspenden y la primera carga puede tardar alrededor de un minuto.
+
+En agosto de 2026 las cárceles del Perú tenían **107,126 internos para 41,764 plazas**: 65,362 personas por encima de la capacidad, es decir, **157 % de sobrepoblación** (INPE, Informe Estadístico de agosto de 2026). En enero de 2025 la cifra era de 139 %: la capacidad no creció y todo el aumento es población. inpe-devsecops ayuda a redistribuir con criterio: calcula la sobrepoblación de los 69 establecimientos en tiempo real, recomienda destinos de traslado con un motor explicable, gestiona el flujo de traslado con segregación de funciones, genera alertas por umbral y proyecta cuándo cada establecimiento alcanzará el nivel crítico. La seguridad es transversal en todo el ciclo de vida (Secure SDLC / DevSecOps).
 
 ## Stack (MERN + TypeScript)
 
@@ -11,11 +20,11 @@ En enero de 2026 las cárceles del Perú tenían **103,717 internos para 41,764 
 | Frontend | React 18 + Vite + TypeScript, React Router, TanStack Query, Recharts |
 | Backend | Node.js + Express + TypeScript, Mongoose, Zod |
 | Base de datos | MongoDB (Atlas en la nube; validadores `$jsonSchema`, índices únicos parciales) |
-| Seguridad | Argon2id, JWT de 15 min con sesiones revocables, AES-256-GCM, Helmet, rate limiting |
+| Seguridad | Argon2id, JWT de 15 min con sesiones revocables, segundo factor TOTP (RFC 6238) para el administrador central, AES-256-GCM, Helmet, rate limiting |
 | CI/CD | GitHub Actions, Docker, Render |
-| DevSecOps | Semgrep (SAST), ESLint security, Gitleaks, npm audit + Dependabot, OWASP ZAP (DAST) |
+| DevSecOps | Semgrep (SAST), ESLint security, Gitleaks, npm audit + Dependabot, SBOM CycloneDX, OWASP ZAP (DAST) |
 
-## Qué hace (requerimientos del Trabajo Parcial)
+## Qué hace (requerimientos del Trabajo Final)
 
 | Módulo | Requerimientos | Dónde |
 |---|---|---|
@@ -75,16 +84,16 @@ Para conservar la identidad en las pantallas nuevas, reutilicen los componentes 
 
 ## Datos
 
-- **Reales**: capacidad y población de los 69 establecimientos en enero de 2025 y enero de 2026 (Anexo 06 del Informe Estadístico del INPE). El panel cuadra exactamente: 41,764 plazas, 103,717 internos, 148.34 %. Ver `docs/datos-inpe/`.
+- **Reales**: capacidad y población de los 69 establecimientos en enero de 2025 y enero de 2026 (Anexo 06 del Informe Estadístico del INPE). El panel cuadra exactamente con el corte de enero de 2026: 41,764 plazas, 103,717 internos y 148.34 % de sobrepoblación. Ver `docs/datos-inpe/`. (El informe usa el corte más reciente, agosto de 2026, con 157 %; los datos de la demostración conservan el de enero de 2026.)
 - **Interpolados**: los once cortes mensuales entre ambos informes (marcados `interpolado: true`), para que la proyección tenga una serie que ajustar.
 - **Estimados**: techo de seguridad, regímenes admitidos, programas por fase y proporción de alto riesgo de cada establecimiento (el INPE no los publica; son editables por el administrador central).
 - **Ficticios**: usuarios y fichas de internos (`dato_ficticio: true`). La ficha no tiene nombres, documentos, datos de salud ni de familiares (RNF-08); la colección rechaza esos campos incluso a nivel de base de datos.
 
 ## Pruebas
 
-`npm test` en `backend/` ejecuta 64 pruebas (cobertura ≈ 84 % de líneas). Las de integración crean bases desechables `inpe_test_*` en `MONGODB_URI_TEST` (por defecto `mongodb://127.0.0.1:27017`); en el CI corre un servicio `mongo:7`.
+`npm test` en `backend/` ejecuta 101 pruebas en 7 suites (cobertura: 87.6 % de sentencias, 91.5 % de líneas y 67.4 % de ramas), con una compuerta de cobertura en `jest.config.js` que impide que baje; `npm test` en `frontend/` ejecuta 7 pruebas con Vitest. Las de integración crean bases desechables `inpe_test_*` en `MONGODB_URI_TEST` (por defecto `mongodb://127.0.0.1:27017`); en el CI corre un servicio `mongo:7`.
 
-| Caso del informe (Tablas 18 y 19) | Prueba |
+| Caso del informe | Prueba |
 |---|---|
 | Exactitud frente al INPE y panel en menos de 2 s (RNF-14, RNF-15) | `tests/integracion/flujo.test.ts` |
 | Motor: descartes con motivo, ranking y ejemplo de la Tabla 12 (0.770 / 0.720) | `tests/unitarias/motor.test.ts` |
@@ -93,10 +102,13 @@ Para conservar la identidad en las pantallas nuevas, reutilicen los componentes 
 | Acceso fuera del ámbito (403 auditado en establecimientos; 404 auditado en fichas de internos), token alterado o revocado, bloqueo tras 5 intentos | `tests/integracion/seguridad.test.ts` |
 | Inyección NoSQL y minimización de datos | `seguridad.test.ts` |
 | Auditoría inalterable | `seguridad.test.ts` |
+| Segundo factor TOTP: vectores del RFC 6238, anti-repetición y bloqueo por códigos fallidos | `tests/unitarias/totp.test.ts`, `seguridad.test.ts` |
+| Usuario desactivado o sesión revocada ya no entra (RNF-04) | `seguridad.test.ts` |
+| Prueba de carga del panel y las fichas (RNF-15, RNF-16), fuera del CI | `scripts/prueba-carga.mjs` → `docs/pruebas/` |
 
 ## Pipeline
 
-Cada push ejecuta: lint, build y pruebas (con MongoDB) → Semgrep → Gitleaks → npm audit → imagen Docker. Al integrar en `main`, además: despliegue a DEV → smoke test → OWASP ZAP → despliegue a PROD. Son 4 servicios en Render (API y frontend, en DEV y en PROD), con Auto-Deploy apagado: solo despliega el pipeline mediante Deploy Hooks guardados como secretos de GitHub.
+Cada push ejecuta: lint, build y pruebas (con MongoDB) → Semgrep → Gitleaks → npm audit → inventario SBOM (CycloneDX, artefacto de cada ejecución) → imagen Docker. Al integrar en `main`, además: despliegue a DEV → smoke test → OWASP ZAP → despliegue a PROD. Son 4 servicios en Render (API y frontend, en DEV y en PROD), con Auto-Deploy apagado: solo despliega el pipeline mediante Deploy Hooks guardados como secretos de GitHub.
 
 | Servicio | Secreto (deploy hook) | Variable (URL pública) |
 |---|---|---|
@@ -113,6 +125,6 @@ Este repositorio fusiona dos líneas de trabajo del equipo: la base MERN con los
 
 ## Equipo
 
-Brandon Zevallos (líder) · Kelly · Matias · Mathias · Favio. Flujo de trabajo en [CONTRIBUTING.md](CONTRIBUTING.md) y política de seguridad en [SECURITY.md](SECURITY.md).
+Brandon Zevallos (líder) · Kelly · Matias · Mathias. Favio integró el equipo hasta el 27/11/2026 (traslados e indicadores); su trabajo quedó integrado en `main`. Flujo de trabajo en [CONTRIBUTING.md](CONTRIBUTING.md) y política de seguridad en [SECURITY.md](SECURITY.md).
 
 > Los usuarios y las fichas de internos de este repositorio son **ficticios**.
